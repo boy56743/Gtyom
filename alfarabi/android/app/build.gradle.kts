@@ -12,8 +12,8 @@ android {
         applicationId = "com.alfarabi.school"
         minSdk = 26
         targetSdk = 34
-        versionCode = 79
-        versionName = "5.0.29"
+        versionCode = 80
+        versionName = "5.0.30"
     }
     signingConfigs {
         getByName("debug") {
