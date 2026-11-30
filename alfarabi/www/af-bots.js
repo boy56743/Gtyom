@@ -16,8 +16,14 @@
     C.api = function (path, method, body, qs) {
       var b = C.fb(); if (!b) return Promise.reject(new Error('لا يوجد اتصال بقاعدة البيانات'));
       var u = b + '/bots/' + path + '.json' + (qs ? '?' + qs : (method && method !== 'GET' ? '' : '?_=' + Date.now()));
-      return fetch(u, { method: method || 'GET', headers: { 'Content-Type': 'application/json' }, body: body == null ? undefined : JSON.stringify(body), cache: 'no-store' })
-        .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.text().then(function (t) { try { return t ? JSON.parse(t) : null; } catch (e) { return null; } }); });
+      var ac = (typeof AbortController !== 'undefined') ? new AbortController() : null, to = ac ? setTimeout(function () { try { ac.abort(); } catch (e) { } }, 20000) : 0;
+      return fetch(u, { method: method || 'GET', headers: { 'Content-Type': 'application/json' }, body: body == null ? undefined : JSON.stringify(body), cache: 'no-store', signal: ac ? ac.signal : undefined })
+        .then(function (r) {
+          if (to) clearTimeout(to);
+          if (r.status === 401 || r.status === 403) throw new Error('قاعدة البيانات رفضت العملية (قواعد الحماية Rules)');
+          if (!r.ok) throw new Error('خطأ من الخادم (' + r.status + ')');
+          return r.text().then(function (t) { try { return t ? JSON.parse(t) : null; } catch (e) { return null; } });
+        }, function (e) { if (to) clearTimeout(to); throw new Error(e && e.name === 'AbortError' ? 'انتهت مهلة الاتصال' : 'تعذّر الاتصال بالإنترنت'); });
     };
     C.b64 = function (u) { var s = '', n = 0x8000; for (var i = 0; i < u.length; i += n) s += String.fromCharCode.apply(null, u.subarray(i, i + n)); return PW.btoa(s); };
     C.ub64 = function (s) { var b = PW.atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
@@ -371,16 +377,20 @@
       shell('صلاحية إنشاء البوتات', '', '<div class="sc"><p class="hint" style="margin:2px 4px 8px">فعّل الصلاحية للمدرسين الذين يحق لهم إنشاء «بوت ذكي» (حد أقصى 4 بوتات لكل مدرس).</p><div id="afbp"><p class="hint">جاري التحميل...</p></div></div>', V.settings);
       var db = {}; try { db = JSON.parse(PW.localStorage.getItem('alfarabi_db_v1') || '{}'); } catch (e) { }
       var ts = (db.accounts || []).filter(function (a) { return a && a.role === 'teacher' && !a.kicked; });
+      function box(cb, n) { var L = document.getElementById('afbp'); if (L) return cb(L); if ((n || 0) < 30) setTimeout(function () { box(cb, (n || 0) + 1); }, 100); }
+      function err(m) { box(function (L) { L.innerHTML = '<p class="hint" style="color:#d9283d">' + esc(m) + '</p><button class="bt" id="afbr">إعادة المحاولة</button>'; var r = L.querySelector('#afbr'); if (r) r.onclick = function () { V.botperm(); }; }); }
+      if (!ts.length) { box(function (L) { L.innerHTML = '<p class="hint">لا يوجد مدرسون مسجلون بهذا الجهاز بعد. افتح «حسابات المدرسين» وتأكد أنها تظهر، ثم أعد المحاولة.</p>'; }); return; }
       C.api('perm', 'GET').then(function (pm) {
         pm = pm || {};
-        var L = document.querySelector('#afbp'); if (!L) return;
-        L.innerHTML = ts.length ? ts.map(function (a, i) { var k = C.K(String(a.createdAt || a.name)), on = pm[k] && pm[k].ts; return '<div class="afbc"><div style="flex:1;min-width:0"><b>' + esc(a.name) + '</b><small>' + esc(a.subject || 'مدرس') + '</small></div><button class="' + (on ? 'd' : 'p') + '" data-i="' + i + '">' + (on ? 'إلغاء الصلاحية' : 'منح الصلاحية') + '</button></div>'; }).join('') : '<p class="hint">لا يوجد مدرسون مسجلون.</p>';
-        L.onclick = function (e) {
-          var b = e.target.closest('[data-i]'); if (!b) return; var a = ts[+b.dataset.i], k = C.K(String(a.createdAt || a.name)), on = pm[k] && pm[k].ts;
-          b.disabled = true;
-          (on ? C.api('perm/' + k, 'DELETE') : C.api('perm/' + k, 'PUT', { ts: Date.now(), n: a.name || '' })).then(function () { toast(on ? 'أُلغيت الصلاحية' : 'تم منح الصلاحية'); V.botperm(); }).catch(function () { b.disabled = false; toast('تعذّر التنفيذ'); });
-        };
-      }).catch(function () { var L = document.querySelector('#afbp'); if (L) L.innerHTML = '<p class="hint">تعذّر الاتصال بقاعدة البيانات.</p>'; });
+        box(function (L) {
+          L.innerHTML = ts.map(function (a, i) { var k = C.K(String(a.createdAt || a.name)), on = pm[k] && pm[k].ts; return '<div class="afbc"><div style="flex:1;min-width:0"><b>' + esc(a.name) + '</b><small>' + esc(a.subject || 'مدرس') + '</small></div><button class="' + (on ? 'd' : 'p') + '" data-i="' + i + '">' + (on ? 'إلغاء الصلاحية' : 'منح الصلاحية') + '</button></div>'; }).join('');
+          L.onclick = function (e) {
+            var b = e.target.closest('[data-i]'); if (!b) return; var a = ts[+b.dataset.i], k = C.K(String(a.createdAt || a.name)), on = pm[k] && pm[k].ts;
+            b.disabled = true; b.textContent = 'جاري...';
+            (on ? C.api('perm/' + k, 'DELETE') : C.api('perm/' + k, 'PUT', { ts: Date.now(), n: a.name || '' })).then(function () { toast(on ? 'أُلغيت الصلاحية' : 'تم منح الصلاحية'); V.botperm(); }).catch(function (er) { b.disabled = false; b.textContent = on ? 'إلغاء الصلاحية' : 'منح الصلاحية'; toast('تعذّر التنفيذ: ' + (er && er.message || '')); });
+          };
+        });
+      }).catch(function (e) { err('تعذّر التحميل: ' + (e && e.message || '')); });
     };
     var _vs = V.settings;
     V.settings = function () {
