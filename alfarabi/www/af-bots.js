@@ -152,7 +152,10 @@
         var t = e.target;
         if (t.closest('[data-x]')) { clearInterval(timer); o.remove(); return; }
         if (t.closest('[data-start]')) { cv.st = 1; cv.m.push({ f: 'm', t: '/start', img: '', ts: Date.now() }); save(); draw(); setTimeout(reply, 350); return; }
-        if (t.closest('[data-pick]')) { var f = o.querySelector('#afbf'); if (f) { f.onchange = function () { var fl = f.files && f.files[0]; if (!fl) return; C.shrink(fl, 1000, 0.75, function (du) { if (!du) { toast('تعذّر قراءة الصورة'); return; } pend = du; var cp = (o.querySelector('#afbcap') || {}).value || ''; draw(); var i2 = o.querySelector('#afbcap'); if (i2) i2.value = cp; }); }; f.click(); } return; }
+        if (t.closest('[data-pick]')) {
+          var take = function (list) { var fl = list && list[0]; if (!fl) { toast('ما انختارت صورة'); return; } C.shrink(fl, 1000, 0.75, function (du) { if (!du) { toast('تعذّر قراءة الصورة، جرّب صورة ثانية'); return; } pend = du; var cp = (o.querySelector('#afbcap') || {}).value || ''; draw(); var i2 = o.querySelector('#afbcap'); if (i2) i2.value = cp; }); };
+          var sys = function () { var f = o.querySelector('#afbf'); if (f) { f.onchange = function () { take(f.files); }; f.click(); } };
+          if (PW.afPhotos) PW.afPhotos(doc, false, take, sys); else sys(); return; }
         if (t.closest('[data-rm]')) { pend = null; draw(); return; }
         if (t.closest('[data-send]')) { sendAnswer(); return; }
       };
