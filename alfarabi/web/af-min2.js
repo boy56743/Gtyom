@@ -182,20 +182,26 @@
           im.onerror = function () { URL.revokeObjectURL(u); rej(new Error('img')); }; im.src = u;
         });
       }
+      function addFiles(list) {
+        var fs = [].slice.call(list || []).slice(0, MAXP - pend.length);
+        if (!fs.length) { if (pend.length >= MAXP) toast('وصلت الحد (' + MAXP + ' صورة بالمنشور)، انشره ثم أنشئ منشوراً ثانياً'); else toast('ما انختارت أي صورة'); return; }
+        var bad = 0, okc = 0;
+        (function nx(i) {
+          if (i >= fs.length) { $('mqMsg').textContent = bad ? 'تعذّر قراءة ' + bad + ' صورة من ' + fs.length : ''; draw(); if (!okc) toast('تعذّر قراءة الصورة، جرّب صورة ثانية أو ارفعها من معرض آخر'); return; }
+          $('mqMsg').textContent = 'جاري تجهيز الصور (' + (i + 1) + '/' + fs.length + ')...';
+          prep(fs[i], 1400, 0.72).then(function (d) { return prep(fs[i], 140, 0.6).then(function (t) { pend.push({ d: d, th: t, h: '', a: '' }); okc++; }); }).catch(function () { bad++; }).then(function () { setTimeout(function () { nx(i + 1); }, 0); });
+        })(0);
+      }
+      function sysPick() {
+        var f = doc.createElement('input'); f.type = 'file'; f.accept = 'image/*'; f.multiple = true; f.style.cssText = 'position:fixed;left:-9999px;opacity:0'; doc.body.appendChild(f);
+        var done = 0, go = function () { if (done || !f.files || !f.files.length) return; done = 1; var l = [].slice.call(f.files); setTimeout(function () { f.remove(); }, 60000); addFiles(l); };
+        f.addEventListener('change', go); f.addEventListener('input', go);
+        f.click();
+      }
       $('mqPk').onclick = function () {
         if (busy) return;
-        var f = doc.createElement('input'); f.type = 'file'; f.accept = 'image/*'; f.multiple = true; f.style.cssText = 'position:fixed;left:-9999px;opacity:0'; doc.body.appendChild(f);
-        f.onchange = function () {
-          var fs = [].slice.call(f.files || []).slice(0, MAXP - pend.length); setTimeout(function () { f.remove(); }, 60000);
-          if (!fs.length) { if (pend.length >= MAXP) toast('وصلت الحد (' + MAXP + ' صورة بالمنشور)، انشره ثم أنشئ منشوراً ثانياً'); return; }
-          var bad = 0;
-          (function nx(i) {
-            if (i >= fs.length) { $('mqMsg').textContent = bad ? 'تعذّر قراءة ' + bad + ' صورة' : ''; draw(); return; }
-            $('mqMsg').textContent = 'جاري تجهيز الصور (' + (i + 1) + '/' + fs.length + ')...';
-            prep(fs[i], 1400, 0.72).then(function (d) { return prep(fs[i], 140, 0.6).then(function (t) { pend.push({ d: d, th: t, h: '', a: '' }); }); }).catch(function () { bad++; }).then(function () { setTimeout(function () { nx(i + 1); }, 0); });
-          })(0);
-        };
-        f.click();
+        /* معرض التطبيق (يعرض كل صور الجهاز) على الأندرويد، وإلا منتقي النظام */
+        if (P.afPhotos) P.afPhotos(doc, true, addFiles, sysPick); else sysPick();
       };
       function putRetry(path, body, n) { return db(path, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 60000).catch(function (e) { if (n > 0) return new Promise(function (r) { setTimeout(r, 800); }).then(function () { return putRetry(path, body, n - 1); }); throw e; }); }
       $('mqGo').onclick = function () {
